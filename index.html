@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>농구 게스트 타임테이블</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="min-h-screen bg-slate-950 text-slate-100">
+    <div class="mx-auto max-w-6xl px-4 py-6 space-y-6">
+      <header class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 class="text-xl font-semibold tracking-tight">농구 게스트 타임테이블 뷰어</h1>
+          <p class="mt-1 text-sm text-slate-400">
+            게시판에서 복사한 텍스트를 붙여넣고, 파싱 후 요일×시간 타임테이블로 확인하세요.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-500">
+          <span class="inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-3 py-1 ring-1 ring-slate-700/60">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            실험용 뷰어
+          </span>
+        </div>
+      </header>
+
+      <main class="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)]">
+        <!-- 왼쪽: 입력 / 결과 JSON -->
+        <section class="space-y-3 rounded-2xl bg-slate-900/80 p-4 ring-1 ring-slate-800">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="text-sm font-medium text-slate-100">원문 입력</h2>
+            <span id="status" class="text-xs text-slate-400">대기 중</span>
+          </div>
+
+          <textarea
+            id="input"
+            class="mt-1 h-60 w-full resize-y rounded-xl border border-slate-700/70 bg-slate-950/80 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400/70"
+            placeholder="게스트 모집 게시판에서 통째로 복사한 텍스트를 여기에 붙여넣으세요."
+          ></textarea>
+
+          <button
+            id="parseBtn"
+            class="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 px-4 py-1.5 text-xs font-semibold text-slate-950 shadow-sm shadow-sky-500/40 hover:brightness-110 disabled:cursor-default disabled:opacity-60"
+          >
+            <span>파싱 & 타임테이블 갱신</span>
+          </button>
+
+          <div class="mt-1 rounded-xl bg-slate-950/80 p-3 ring-1 ring-slate-800/80">
+            <div class="mb-1 flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-slate-200">원시 JSON 결과</span>
+              <div class="flex items-center gap-2">
+                <button
+                  id="copyJsonBtn"
+                  class="rounded-full border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800"
+                  type="button"
+                >
+                  JSON 복사
+                </button>
+                <span class="text-[11px] text-slate-500">디버깅용 · read-only</span>
+              </div>
+            </div>
+            <pre
+              id="output"
+              class="max-h-64 overflow-auto rounded-lg bg-slate-950 px-3 py-2 text-[11px] leading-relaxed text-slate-300"
+            >// 파싱 결과(JSON)이 여기에 표시됩니다.</pre>
+          </div>
+        </section>
+
+        <!-- 오른쪽: 필터 + 타임테이블 -->
+        <section class="space-y-3 rounded-2xl bg-slate-900/80 p-4 ring-1 ring-slate-800">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-medium text-slate-100">타임테이블</h2>
+              <p id="summary" class="mt-0.5 text-xs text-slate-400">아직 결과가 없습니다.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs">
+              <div class="flex items-center gap-1 rounded-full bg-slate-950/70 px-2.5 py-1 text-slate-400 ring-1 ring-slate-700/70">
+                <span class="h-2 w-2 rounded-full bg-sky-400"></span>
+                <span>이벤트</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 필터 -->
+          <div
+            class="flex flex-wrap items-center gap-2 rounded-xl bg-slate-950/80 px-3.5 py-2.5 text-xs ring-1 ring-slate-800"
+          >
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] uppercase tracking-wide text-slate-500">요일</span>
+              <select
+                id="weekdayFilter"
+                class="rounded-full border border-slate-700/80 bg-slate-900 px-2 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400/70"
+              >
+                <option value="ALL">전체</option>
+                <option value="월">월</option>
+                <option value="화">화</option>
+                <option value="수">수</option>
+                <option value="목">목</option>
+                <option value="금">금</option>
+                <option value="토">토</option>
+                <option value="일">일</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] uppercase tracking-wide text-slate-500">시</span>
+              <select
+                id="cityDomainFilter"
+                class="max-w-[180px] rounded-full border border-slate-700/80 bg-slate-900 px-2 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400/70"
+              >
+                <option value="ALL">전체</option>
+                <option value="기타">기타</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] uppercase tracking-wide text-slate-500">구</span>
+              <select
+                id="districtFilter"
+                class="max-w-[180px] rounded-full border border-slate-700/80 bg-slate-900 px-2 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400/70"
+              >
+                <option value="ALL">전체</option>
+                <option value="기타">기타</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] uppercase tracking-wide text-slate-500">시작시간</span>
+              <select
+                id="startTimeFilter"
+                class="rounded-full border border-slate-700/80 bg-slate-900 px-2 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400/70"
+              >
+                <option value="ALL">전체</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] uppercase tracking-wide text-slate-500">종료시간</span>
+              <select
+                id="endTimeFilter"
+                class="rounded-full border border-slate-700/80 bg-slate-900 px-2 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400/70"
+              >
+                <option value="ALL">전체</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] uppercase tracking-wide text-slate-500">상태</span>
+              <select
+                id="statusFilter"
+                class="rounded-full border border-slate-700/80 bg-slate-900 px-2 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400/70"
+              >
+                <option value="ALL">전체</option>
+                <option value="구인중">구인중</option>
+                <option value="마감">마감</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 타임테이블 그리드 -->
+          <div
+            class="relative overflow-hidden rounded-2xl bg-gradient-to-b from-slate-950 via-slate-950 to-slate-950 ring-1 ring-slate-800/90"
+          >
+            <div class="grid grid-cols-[40px_repeat(7,minmax(0,1fr))] text-[10px]">
+              <!-- 헤더 행: 요일 -->
+              <div class="border-b border-slate-800 bg-slate-950/80"></div>
+              <div class="border-b border-slate-800 bg-slate-950/80 px-1 py-1 text-center text-xs text-slate-300">
+                월
+              </div>
+              <div class="border-b border-slate-800 bg-slate-950/80 px-1 py-1 text-center text-xs text-slate-300">
+                화
+              </div>
+              <div class="border-b border-slate-800 bg-slate-950/80 px-1 py-1 text-center text-xs text-slate-300">
+                수
+              </div>
+              <div class="border-b border-slate-800 bg-slate-950/80 px-1 py-1 text-center text-xs text-slate-300">
+                목
+              </div>
+              <div class="border-b border-slate-800 bg-slate-950/80 px-1 py-1 text-center text-xs text-slate-300">
+                금
+              </div>
+              <div class="border-b border-slate-800 bg-slate-950/80 px-1 py-1 text-center text-xs text-slate-300">
+                토
+              </div>
+              <div class="border-b border-slate-800 bg-slate-950/80 px-1 py-1 text-center text-xs text-slate-300">
+                일
+              </div>
+
+              <!-- 시간축 + 그리드 본문 (6~24시, 18칸) -->
+              <div class="col-span-8 grid grid-cols-subgrid" id="timetableBody"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Cell List Modal -->
+    <div
+      id="cellListModalOverlay"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4"
+    >
+      <div class="w-full max-w-lg rounded-2xl bg-slate-900/95 ring-1 ring-slate-800 p-4 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div id="cellListModalTitle" class="text-sm font-semibold text-slate-100 truncate">모집 목록</div>
+            <div id="cellListModalMeta" class="mt-1 text-xs text-slate-400"></div>
+          </div>
+          <button
+            id="cellListModalClose"
+            class="shrink-0 rounded-xl border border-slate-700/80 bg-slate-950/60 px-3 py-1 text-xs text-slate-200 hover:bg-slate-900"
+            type="button"
+          >
+            닫기
+          </button>
+        </div>
+
+        <div id="cellListModalBody" class="mt-3 max-h-80 space-y-2 overflow-auto"></div>
+      </div>
+    </div>
+
+    <!-- Detail Modal -->
+    <div
+      id="detailModalOverlay"
+      class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-950/75 p-4"
+    >
+      <div class="w-full max-w-lg rounded-2xl bg-slate-900/95 ring-1 ring-slate-800 p-4 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div id="detailModalTitle" class="text-sm font-semibold text-slate-100 truncate">상세 정보</div>
+            <div id="detailModalMeta" class="mt-1 text-xs text-slate-400"></div>
+          </div>
+          <button
+            id="detailModalClose"
+            class="shrink-0 rounded-xl border border-slate-700/80 bg-slate-950/60 px-3 py-1 text-xs text-slate-200 hover:bg-slate-900"
+            type="button"
+          >
+            닫기
+          </button>
+        </div>
+
+        <div class="mt-3 space-y-2 text-xs">
+          <div class="rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-slate-200">
+            <span class="text-slate-400">상태</span>
+            <span id="detailModalStatus" class="ml-2 font-semibold text-sky-300"></span>
+          </div>
+          <div class="text-[11px] font-medium text-slate-300">원문</div>
+          <pre
+            id="detailModalRaw"
+            class="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-950/60 border border-slate-800/80 px-3 py-2 text-[11px] text-slate-200 leading-relaxed"
+          ></pre>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const inputEl = document.getElementById('input');
+      const btnEl = document.getElementById('parseBtn');
+      const statusEl = document.getElementById('status');
+      const outputEl = document.getElementById('output');
+      const copyJsonBtnEl = document.getElementById('copyJsonBtn');
+      const summaryEl = document.getElementById('summary');
+      const weekdayFilterEl = document.getElementById('weekdayFilter');
+      const cityDomainFilterEl = document.getElementById('cityDomainFilter');
+      const districtFilterEl = document.getElementById('districtFilter');
+      const startTimeFilterEl = document.getElementById('startTimeFilter');
+      const endTimeFilterEl = document.getElementById('endTimeFilter');
+      const statusFilterEl = document.getElementById('statusFilter');
+      const timetableBodyEl = document.getElementById('timetableBody');
+      const cellListModalOverlayEl = document.getElementById('cellListModalOverlay');
+      const cellListModalTitleEl = document.getElementById('cellListModalTitle');
+      const cellListModalMetaEl = document.getElementById('cellListModalMeta');
+      const cellListModalBodyEl = document.getElementById('cellListModalBody');
+      const cellListModalCloseEl = document.getElementById('cellListModalClose');
+      const detailModalOverlayEl = document.getElementById('detailModalOverlay');
+      const detailModalTitleEl = document.getElementById('detailModalTitle');
+      const detailModalMetaEl = document.getElementById('detailModalMeta');
+      const detailModalStatusEl = document.getElementById('detailModalStatus');
+      const detailModalRawEl = document.getElementById('detailModalRaw');
+      const detailModalCloseEl = document.getElementById('detailModalClose');
+
+      let lastEvents = [];
+
+      const WEEKDAY_ORDER = ['월', '화', '수', '목', '금', '토', '일'];
+      const SEOUL_GU_BASES = new Set([
+        '강남', '강동', '강북', '강서', '관악', '광진', '구로', '금천', '노원', '도봉', '동대문',
+        '동작', '마포', '서대문', '서초', '성동', '성북', '송파', '양천', '영등포', '용산', '은평',
+        '종로', '중', '중랑'
+      ]);
+      const INCHEON_GU_BASES = new Set(['부평', '계양', '남동', '연수', '서구', '미추홀', '동구', '중']);
+      const INCHEON_GU_FULL = new Set(['중구', '동구', '미추홀구', '연수구', '남동구', '부평구', '계양구', '서구']);
+      const SI_BASES = new Set(['수원', '성남', '용인', '하남', '군포', '김포', '광주', '이천', '천안', '아산', '평택']);
+      const GYEONGGI_SI_GUN = new Set([
+        '수원시', '성남시', '의정부시', '안양시', '부천시', '광명시', '평택시', '동두천시', '안산시',
+        '고양시', '과천시', '구리시', '남양주시', '오산시', '시흥시', '군포시', '의왕시', '하남시',
+        '용인시', '파주시', '이천시', '안성시', '김포시', '화성시', '광주시', '양주시', '포천시',
+        '여주시', '연천군', '가평군', '양평군'
+      ]);
+      const KOREA_REGION_KEYWORDS = [
+        '서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종', '강원',
+        '충북', '충남', '전북', '전남', '경북', '경남', '제주'
+      ];
+
+      function normalizeTime(h, m = 0) {
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+
+      function applyPeriod(period, hour) {
+        if (!period) return hour;
+        if (period === '오전' || period === '아침') return hour % 12 === 0 ? 12 : hour;
+        if (period === '오후' || period === '저녁' || period === '밤') return hour === 12 ? 12 : hour + 12;
+        return hour;
+      }
+
+      function addMinutes(timeStr, minutesToAdd) {
+        const [hh, mm] = timeStr.split(':').map(Number);
+        let total = hh * 60 + mm + minutesToAdd;
+        total = ((total % (24 * 60)) + 24 * 60) % (24 * 60);
+        return normalizeTime(Math.floor(total / 60), total % 60);
+      }
+
+      function extractLocation(title) {
+        let inner = null;
+        const m = title.match(/[\[\(]([^\]\)]+)[\]\)]/);
+        if (m && m[1]) inner = m[1];
+        const source = inner ?? title;
+        const tokens = source.split(/[,\s/]+/).map((s) => s.replace(/[^\uAC00-\uD7A3A-Za-z0-9]/g, '')).filter(Boolean);
+
+        let districtRaw = '-';
+        for (const token of tokens) {
+          const explicit = token.match(/^([가-힣]{2,})(구|군|시)$/);
+          if (explicit) {
+            districtRaw = `${explicit[1]}${explicit[2]}`;
+            break;
+          }
+        }
+        if (districtRaw === '-') {
+          for (const token of tokens) {
+            const s = [...SEOUL_GU_BASES].find((base) => token.includes(base));
+            if (s) { districtRaw = `${s}구`; break; }
+            const i = [...INCHEON_GU_BASES].find((base) => token.includes(base));
+            if (i) { districtRaw = `${i}구`; break; }
+            const g = [...SI_BASES].find((base) => token.includes(base));
+            if (g) { districtRaw = `${g}시`; break; }
+          }
+        }
+
+        const districtBase = districtRaw === '-' ? '-' : districtRaw.replace(/(구|군|시)$/, '');
+        const district = districtRaw.endsWith('구') ? districtBase : districtRaw;
+        let cityDomain = '-';
+        if (districtRaw !== '-') {
+          if (SEOUL_GU_BASES.has(districtBase)) cityDomain = '서울';
+          else if (INCHEON_GU_FULL.has(districtRaw) || INCHEON_GU_BASES.has(districtBase)) cityDomain = '인천';
+          else if (GYEONGGI_SI_GUN.has(districtRaw)) cityDomain = '경기';
+          else cityDomain = '기타';
+        } else if (title.includes('서울')) cityDomain = '서울';
+        else if (title.includes('인천')) cityDomain = '인천';
+        else if (title.includes('경기')) cityDomain = '경기';
+        else if (KOREA_REGION_KEYWORDS.some((kw) => title.includes(kw))) cityDomain = '기타';
+
+        return { cityDomain, district: districtRaw === '-' ? '-' : district };
+      }
+
+      function extractDateWeekday(title) {
+        let m = title.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\(\s*([월화수목금토일])\s*\)/);
+        if (m) return { month: Number(m[1]), day: Number(m[2]), weekday: m[3] };
+        m = title.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*([월화수목금토일])\s*요일?/);
+        if (m) return { month: Number(m[1]), day: Number(m[2]), weekday: m[3] };
+        m = title.match(/(\d{1,2})\s*\/\s*(\d{1,2}).*?(월|화|수|목|금|토|일)\s*요일?/);
+        if (m) return { month: Number(m[1]), day: Number(m[2]), weekday: m[3] };
+        return { month: null, day: null, weekday: null };
+      }
+
+      function extractTime(title, defaultDurationMinutes = 120) {
+        const period = (title.match(/(오전|오후|밤|저녁|아침)/) || [])[1] || null;
+        let m = title.match(/(\d{1,2}):(\d{2})\s*[~\-]\s*(\d{1,2}):(\d{2})/);
+        if (m) {
+          let sh = Number(m[1]), sm = Number(m[2]), eh = Number(m[3]), em = Number(m[4]);
+          if (period) { sh = applyPeriod(period, sh); eh = applyPeriod(period, eh); }
+          return { startTime: normalizeTime(sh, sm), endTime: normalizeTime(eh, em) };
+        }
+        m = title.match(/(?:(오전|오후|밤|저녁|아침)\s*)?(\d{1,2})\s*~\s*(\d{1,2})\s*시/);
+        if (m) {
+          const p = m[1] || period;
+          let sh = Number(m[2]), eh = Number(m[3]);
+          if (p) { sh = applyPeriod(p, sh); eh = applyPeriod(p, eh); }
+          return { startTime: normalizeTime(sh, 0), endTime: normalizeTime(eh, 0) };
+        }
+        m = title.match(/(오전|오후|밤|저녁|아침)\s*(\d{1,2})\s*:\s*(\d{2})/) || title.match(/(\d{1,2})\s*:\s*(\d{2})/);
+        if (m) {
+          let sh = Number(m[m.length - 2]), sm = Number(m[m.length - 1]);
+          if (m.length === 4) sh = applyPeriod(m[1], sh);
+          else if (period) sh = applyPeriod(period, sh);
+          const startTime = normalizeTime(sh, sm);
+          return { startTime, endTime: addMinutes(startTime, defaultDurationMinutes) };
+        }
+        return { startTime: null, endTime: null };
+      }
+
+      function parseGuestPosts(pasteText, options = {}) {
+        const defaultDurationMinutes = options.defaultDurationMinutes ?? 120;
+        const lines = pasteText.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        const events = [];
+        for (let i = 0; i < lines.length; i++) {
+          const idMatch = lines[i].match(/^(\d{6,})$/);
+          if (!idMatch) continue;
+          const postId = idMatch[1];
+          const title = lines[i + 1] || '';
+          const { month, day, weekday } = extractDateWeekday(title);
+          const { startTime, endTime } = extractTime(title, defaultDurationMinutes);
+          const location = extractLocation(title);
+          if (!month || !day || !startTime || !endTime) continue;
+          let finalWeekday = weekday;
+          if (!finalWeekday) {
+            const year = new Date().getFullYear();
+            finalWeekday = ['일', '월', '화', '수', '목', '금', '토'][new Date(year, month - 1, day).getDay()];
+          }
+          events.push({
+            postId,
+            dateMMDD: `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`,
+            weekday: finalWeekday,
+            startTime,
+            endTime,
+            cityDomain: location.cityDomain,
+            district: location.district,
+            status: title.includes('마감') ? '마감' : '구인중',
+            rawTitle: title
+          });
+        }
+        return events;
+      }
+
+      function timeToMinutes(t) {
+        const [hh, mm] = t.split(':').map(Number);
+        return hh * 60 + mm;
+      }
+
+      function eventMatchesFilters(ev) {
+        const w = weekdayFilterEl.value;
+        if (w !== 'ALL' && ev.weekday !== w) return false;
+
+        const city = cityDomainFilterEl.value;
+        if (city !== 'ALL') {
+          if (city === '기타') {
+            if (ev.cityDomain !== '기타' && ev.cityDomain !== '-') return false;
+          } else if (ev.cityDomain !== city) {
+            return false;
+          }
+        }
+
+        const district = districtFilterEl.value;
+        if (district !== 'ALL') {
+          if (district === '기타') {
+            if (ev.district !== '-' && ev.district !== '기타') return false;
+          } else if (ev.district !== district) {
+            return false;
+          }
+        }
+
+        const s = statusFilterEl.value;
+        if (s !== 'ALL' && ev.status !== s) return false;
+
+        const startFilter = startTimeFilterEl.value;
+        const endFilter = endTimeFilterEl.value;
+        const evStart = timeToMinutes(ev.startTime);
+        const evEnd = timeToMinutes(ev.endTime);
+
+        if (startFilter !== 'ALL' && evStart < timeToMinutes(startFilter)) return false;
+        if (endFilter !== 'ALL' && evEnd > timeToMinutes(endFilter)) return false;
+        return true;
+      }
+
+      function renderStartEndTimeOptions(events) {
+        const allTimes = new Set();
+        for (const ev of events) {
+          if (ev.startTime) allTimes.add(ev.startTime);
+          if (ev.endTime) allTimes.add(ev.endTime);
+        }
+        const sorted = Array.from(allTimes).sort((a, b) => timeToMinutes(a) - timeToMinutes(b));
+        const options = sorted.map((t) => `<option value="${t}">${t}</option>`).join('');
+        startTimeFilterEl.innerHTML = '<option value="ALL">전체</option>' + options;
+        endTimeFilterEl.innerHTML = '<option value="ALL">전체</option>' + options;
+      }
+
+      function renderCityDomainOptions(events) {
+        const cityDomains = Array.from(
+          new Set(events.map((e) => (e.cityDomain && e.cityDomain !== '-' ? e.cityDomain : '기타'))),
+        ).sort((a, b) => {
+          if (a === '기타') return 1;
+          if (b === '기타') return -1;
+          return a.localeCompare(b, 'ko');
+        });
+
+        cityDomainFilterEl.innerHTML = '<option value="ALL">전체</option>' + cityDomains
+          .map((v) => `<option value="${v}">${v}</option>`)
+          .join('');
+      }
+
+      function renderDistrictOptions(events) {
+        const selectedCity = cityDomainFilterEl.value;
+        const scopedEvents = (events || []).filter((e) => {
+          if (selectedCity === 'ALL') return true;
+          if (selectedCity === '기타') return (e.cityDomain || '-') === '기타' || (e.cityDomain || '-') === '-';
+          return e.cityDomain === selectedCity;
+        });
+
+        const districts = Array.from(
+          new Set(scopedEvents.map((e) => (e.district && e.district !== '-' ? e.district : '기타'))),
+        ).sort((a, b) => {
+          if (a === '기타') return 1;
+          if (b === '기타') return -1;
+          return a.localeCompare(b, 'ko');
+        });
+
+        const prev = districtFilterEl.value;
+        districtFilterEl.innerHTML = '<option value="ALL">전체</option>' + districts
+          .map((d) => `<option value="${d}">${d}</option>`)
+          .join('');
+
+        // 시 필터 변경 시 구 옵션 범위를 벗어나면 전체로 리셋
+        if (prev !== 'ALL' && !districts.includes(prev)) {
+          districtFilterEl.value = 'ALL';
+        } else {
+          districtFilterEl.value = prev;
+        }
+      }
+
+      function renderTimetable(events) {
+        timetableBodyEl.innerHTML = '';
+        // 기존 레이아웃을 깨지 않기 위해 col-span-8은 유지
+        timetableBodyEl.classList.add('grid', 'grid-cols-[40px_repeat(7,minmax(0,1fr))]');
+        timetableBodyEl.classList.remove('grid-cols-subgrid');
+
+        const hourStart = 6;
+        const hourEnd = 24; // 6~23
+        const rowHeight = 28;
+
+        const filteredEvents = (events || []).filter((ev) => eventMatchesFilters(ev));
+        updateSummary(filteredEvents);
+
+        // cell key: `${colIndex}-${hour}`
+        const buckets = new Map();
+        const toCellKey = (colIndex, hour) => `${colIndex}-${hour}`;
+
+        const hourOverlap = (ev, hour) => {
+          const evStart = timeToMinutes(ev.startTime);
+          let evEnd = timeToMinutes(ev.endTime);
+          if (evEnd < evStart) evEnd += 24 * 60; // (안전장치) 자정 넘어가는 경우
+
+          const cellStart = hour * 60;
+          const cellEnd = (hour + 1) * 60;
+          return evStart < cellEnd && cellStart < evEnd;
+        };
+
+        // 1) 각 시간칸에 겹치는 이벤트 리스트(bucket) 구성
+        for (const ev of filteredEvents) {
+          const colIndex = WEEKDAY_ORDER.indexOf(ev.weekday);
+          if (colIndex === -1) continue;
+
+          for (let h = hourStart; h < hourEnd; h++) {
+            if (!hourOverlap(ev, h)) continue;
+            const key = toCellKey(colIndex, h);
+            if (!buckets.has(key)) buckets.set(key, []);
+            buckets.get(key).push(ev);
+          }
+        }
+
+        // 2) grid body 생성 (시간 라벨 + 요일 셀)
+        for (let h = hourStart; h < hourEnd; h++) {
+          const labelCell = document.createElement('div');
+          labelCell.className =
+            'relative flex items-center justify-start border-b border-slate-800/80 bg-slate-950/70 px-2 text-[10px] text-slate-400';
+          labelCell.style.height = `${rowHeight}px`;
+          labelCell.textContent = `${String(h).padStart(2, '0')}:00`;
+          timetableBodyEl.appendChild(labelCell);
+
+          for (let col = 0; col < 7; col++) {
+            const key = toCellKey(col, h);
+            const list = buckets.get(key) || [];
+
+            const cell = document.createElement('div');
+            cell.className = 'relative border-b border-slate-800/80 bg-slate-950/40';
+            cell.style.height = `${rowHeight}px`;
+
+            if (list.length > 0) {
+              const countChip = document.createElement('button');
+              countChip.type = 'button';
+              countChip.className =
+                'absolute bottom-1 left-1/2 w-[80%] -translate-x-1/2 rounded-md bg-sky-500/20 px-1.5 py-0.5 text-center text-[10px] font-semibold text-sky-200 ring-1 ring-sky-500/30 hover:bg-sky-500/30';
+              countChip.textContent = `${list.length}건`;
+              countChip.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openCellListModal(col, h, list);
+              });
+              cell.appendChild(countChip);
+            }
+
+            timetableBodyEl.appendChild(cell);
+          }
+        }
+      }
+
+      function updateSummary(events) {
+        if (!events.length) {
+          summaryEl.textContent = '아직 결과가 없습니다.';
+          return;
+        }
+        const cityDomains = new Set(events.map((e) => e.cityDomain || '-'));
+        const districts = new Set(events.map((e) => (e.district && e.district !== '-' ? e.district : '기타')));
+        const weekdays = new Set(events.map((e) => e.weekday));
+        const recruiting = events.filter((e) => e.status === '구인중').length;
+        const closed = events.filter((e) => e.status === '마감').length;
+
+        summaryEl.innerHTML =
+          '<span class="font-medium text-slate-100">요약</span><br>' +
+          `총 <span class="font-semibold text-sky-300">${events.length}</span>건 이벤트 · ` +
+          `구인중 ${recruiting}건 / 마감 ${closed}건 · ` +
+          `요일: ${Array.from(weekdays).join(', ') || '-'} · ` +
+          `시: ${Array.from(cityDomains).map((v) => (v === '-' ? '기타' : v)).join(', ') || '-'} · ` +
+          `구: ${Array.from(districts).join(', ') || '-'}`;
+      }
+
+      function applyAndRender() {
+        renderCityDomainOptions(lastEvents);
+        renderDistrictOptions(lastEvents);
+        renderStartEndTimeOptions(lastEvents);
+        renderTimetable(lastEvents);
+      }
+
+      function openCellListModal(colIndex, hour, list) {
+        const day = WEEKDAY_ORDER[colIndex] || '-';
+        cellListModalTitleEl.textContent = `${day} ${String(hour).padStart(2, '0')}:00 모집 목록`;
+        cellListModalMetaEl.textContent = `총 ${list.length}건`;
+        cellListModalBodyEl.innerHTML = '';
+
+        list.forEach((ev, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className =
+            'w-full rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2 text-left hover:bg-slate-900/80';
+
+          const statusClass = ev.status === '마감' ? 'text-rose-300' : 'text-emerald-300';
+          btn.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="truncate text-xs font-semibold text-slate-100">${idx + 1}. #${ev.postId} · ${ev.district || '-'}</div>
+                <div class="mt-0.5 truncate text-[11px] text-slate-400">${ev.weekday} ${ev.dateMMDD} · ${ev.startTime}–${ev.endTime}</div>
+              </div>
+              <div class="shrink-0 text-[11px] font-semibold ${statusClass}">${ev.status}</div>
+            </div>
+          `;
+
+          btn.addEventListener('click', () => openDetailModal(ev));
+          cellListModalBodyEl.appendChild(btn);
+        });
+
+        cellListModalOverlayEl.classList.remove('hidden');
+        cellListModalOverlayEl.classList.add('flex');
+      }
+
+      function closeCellListModal() {
+        cellListModalOverlayEl.classList.add('hidden');
+        cellListModalOverlayEl.classList.remove('flex');
+      }
+
+      function openDetailModal(ev) {
+        detailModalTitleEl.textContent = `#${ev.postId} · ${ev.district || '-'}`;
+        detailModalMetaEl.textContent = `${ev.weekday} ${ev.dateMMDD} · ${ev.startTime}–${ev.endTime}`;
+        detailModalStatusEl.textContent = ev.status || '-';
+        detailModalRawEl.textContent = ev.rawTitle || '';
+        detailModalOverlayEl.classList.remove('hidden');
+        detailModalOverlayEl.classList.add('flex');
+      }
+
+      function closeDetailModal() {
+        detailModalOverlayEl.classList.add('hidden');
+        detailModalOverlayEl.classList.remove('flex');
+      }
+
+      function parse() {
+        const text = inputEl.value;
+        if (!text.trim()) {
+          alert('텍스트를 먼저 입력해주세요.');
+          return;
+        }
+        btnEl.disabled = true;
+        statusEl.textContent = '파싱 중...';
+        summaryEl.textContent = '파싱 중...';
+        outputEl.textContent = '';
+
+        try {
+          lastEvents = parseGuestPosts(text);
+          statusEl.textContent = `이벤트 ${lastEvents.length}건 추출`;
+
+          outputEl.textContent = JSON.stringify(lastEvents, null, 2);
+          applyAndRender();
+        } catch (e) {
+          console.error(e);
+          statusEl.textContent = '요청 중 오류가 발생했습니다.';
+          summaryEl.textContent = statusEl.textContent;
+        } finally {
+          btnEl.disabled = false;
+        }
+      }
+
+      btnEl.addEventListener('click', parse);
+      weekdayFilterEl.addEventListener('change', () => renderTimetable(lastEvents));
+      cityDomainFilterEl.addEventListener('change', () => {
+        renderDistrictOptions(lastEvents);
+        renderTimetable(lastEvents);
+      });
+      districtFilterEl.addEventListener('change', () => renderTimetable(lastEvents));
+      startTimeFilterEl.addEventListener('change', () => renderTimetable(lastEvents));
+      endTimeFilterEl.addEventListener('change', () => renderTimetable(lastEvents));
+      statusFilterEl.addEventListener('change', () => renderTimetable(lastEvents));
+      copyJsonBtnEl.addEventListener('click', async () => {
+        if (!lastEvents.length) {
+          alert('복사할 JSON 데이터가 없습니다.');
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(JSON.stringify(lastEvents, null, 2));
+          copyJsonBtnEl.textContent = '복사 완료';
+          setTimeout(() => {
+            copyJsonBtnEl.textContent = 'JSON 복사';
+          }, 1200);
+        } catch (e) {
+          console.error(e);
+          alert('클립보드 복사에 실패했습니다.');
+        }
+      });
+      cellListModalCloseEl.addEventListener('click', closeCellListModal);
+      cellListModalOverlayEl.addEventListener('click', (e) => {
+        if (e.target === cellListModalOverlayEl) closeCellListModal();
+      });
+      detailModalCloseEl.addEventListener('click', closeDetailModal);
+      detailModalOverlayEl.addEventListener('click', (e) => {
+        if (e.target === detailModalOverlayEl) closeDetailModal();
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeDetailModal();
+          closeCellListModal();
+        }
+      });
+    </script>
+  </body>
+  </html>
+
